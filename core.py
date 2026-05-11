@@ -7843,7 +7843,7 @@ class MapNavigator(NavMixin, WalkMixin, ToolsMixin, FreeMixin, LookupsMixin, wx.
 
     def _open_settings(self):
         prev_focus = self.FindFocus()
-        dlg = SettingsDialog(self, self.settings)
+        dlg = SettingsDialog(self, self.settings, user_dir=USER_DIR)
         saved = dlg.ShowModal() == wx.ID_OK
         gtfs_refresh = dlg.gtfs_refreshed
         if saved:
