@@ -1503,10 +1503,27 @@ async function withGoogle(text, results, near) {
   return results;
 }
 
-/** "pizza in Cleveland", "chinese near Coorparoo": { kind, where }, or null. */
+const HERE = /^(?:here|me|my location|where i am|current location|my current location)$/i;
+
+/**
+ * What to find and where: { kind, where, metres } (metres null for the usual
+ * 3 km), or null. where 'here' is where you are (the map position in Starter).
+ *   "pizza in Cleveland", "chinese near Coorparoo", "pharmacy around Carina"
+ *   "chinese within 5 km of Coorparoo", "chinese in 5km of Coorparoo", "cafes within 500 m from here"
+ *   "pizza from here", "pizza near here", "pizza near me", "pizza nearby"
+ */
 function kindInPlace(text) {
-  const m = /^(.{2,40}?)\s+(?:in|near|around)\s+(.{3,60})$/i.exec(text);
-  return m ? { kind: m[1].trim(), where: m[2].trim() } : null;
+  const t = text.replace(/\s+/g, ' ').trim();
+  let m = /^(.{2,40}?) (?:within|in|inside|up to) (\d+(?:\.\d+)?) ?(km|kms|k|kilometres?|kilometers?|m|metres?|meters?) (?:of|from|around) (.{2,60})$/i.exec(t);
+  if (m) {
+    const metres = Number(m[2]) * (/^k/i.test(m[3]) ? 1000 : 1);
+    return { kind: m[1].trim(), where: HERE.test(m[4].trim()) ? 'here' : m[4].trim(), metres };
+  }
+  m = /^(.{2,40}?) (?:nearby|close by|around here|near me|near here|from here|here)$/i.exec(t);
+  if (m) return { kind: m[1].trim(), where: 'here', metres: null };
+  m = /^(.{2,40}?) (?:in|near|around|from) (.{2,60})$/i.exec(t);
+  if (!m) return null;
+  return { kind: m[1].trim(), where: HERE.test(m[2].trim()) ? 'here' : m[2].trim(), metres: null };
 }
 
 /** The suburb or town called `where`, the one nearest you: Cleveland in Queensland, not Ohio. */
@@ -1535,13 +1552,22 @@ async function findArea(where, near) {
  * showed them (or said why not); false to search for the words as usual (a place
  * whose name has "in" in it).
  */
-async function jumpKindIn({ kind, where }) {
-  const area = await findArea(where, await jumpNear());
+async function jumpKindIn({ kind, where, metres }) {
+  const near = await jumpNear();
+  // "here": where you are in Expert (the map if your location isn't to hand), the map in Starter.
+  const here = where === 'here';
+  const area = here ? { lat: near.lat, lon: near.lon, name: near === state ? 'the map position' : 'you' }
+    : await findArea(where, near);
   if (!area) return false;
-  say(`Looking for ${kind} in ${area.name}…`);
+  // As asked: "within 5 kilometres", "within 1.5 kilometres", "within 500 metres".
+  const asked = Math.min(10000, metres || 0);
+  const askedText = asked >= 1000 ? `${+(asked / 1000).toFixed(1)} kilometre${asked === 1000 ? '' : 's'}` : `${Math.round(asked)} metres`;
+  const within = metres ? `within ${askedText} of ${area.name}` : here ? `near ${area.name}` : `in ${area.name}`;
+  say(`Looking for ${kind} ${within}…`);
   let list = [];
   try {
     const params = new URLSearchParams({ q: kind, lat: area.lat.toFixed(4), lon: area.lon.toFixed(4) });
+    if (metres) params.set('r', String(Math.round(metres)));
     const res = await fetch(`api/near?${params}`, { signal: AbortSignal.timeout(40000) });
     if (res.status === 502) {
       say('The map data service is busy. Try again in a moment.');
@@ -1551,7 +1577,14 @@ async function jumpKindIn({ kind, where }) {
   } catch {
     return false;
   }
-  if (!list.length) return false;
+  if (!list.length) {
+    // Found nothing with a distance or "here": say so (those words aren't a place's name).
+    if (metres || here) {
+      say(`No ${kind} found ${within}.`);
+      return true;
+    }
+    return false;
+  }
   const results = list.map((p) => ({
     label: [p.name, p.kind, [p.number, p.street].filter(Boolean).join(' '),
       `${formatDistance(p.dist)} from ${area.name}`].filter(Boolean).join(', '),
@@ -1559,7 +1592,7 @@ async function jumpKindIn({ kind, where }) {
   }));
   setJumpResults(results);
   $('jump-results').focus();
-  say(`${results.length} found for ${kind} in ${area.name}, nearest the middle first. ${results[0].label}.`);
+  say(`${results.length} found for ${kind} ${within}, nearest ${here ? '' : 'the middle '}first. ${results[0].label}.`);
   return true;
 }
 

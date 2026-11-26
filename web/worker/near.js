@@ -2,8 +2,9 @@
 // ("pizza in Cleveland", "chinese in Coorparoo", "pharmacy near Carina").
 // Used by worker/index.js.
 //
-//   GET /api/near?q=&lat=&lon=   Places within 3 km (6 km if under 3), nearest
-//       first: { results: [{ name, lat, lon, kind, street, number, website, food, dist }] }
+//   GET /api/near?q=&lat=&lon=[&r=]   Places within 3 km (6 km if under 3), or
+//       within r metres when given (100 to 10,000), nearest first:
+//       { results: [{ name, lat, lon, kind, street, number, website, food, dist }] }
 //
 // From OpenStreetMap (Overpass), so it costs nothing and is in Starter too.
 // "chinese" finds restaurants whose cuisine is Chinese, though few have the word
@@ -119,14 +120,17 @@ export async function placesNear(url, ctx) {
   if (kind.length < 2 || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     return json({ error: 'Bad request' }, 400);
   }
+  // A distance asked for ("within 5 km of Coorparoo"), up to 10 km so the search stays quick.
+  const asked = Number(url.searchParams.get('r'));
+  const radii = Number.isFinite(asked) && asked > 0 ? [Math.round(Math.min(10000, Math.max(100, asked)))] : [3000, 6000];
   const cache = caches.default;
-  const key = new Request(`https://cache.mapinabox/near/v1/${encodeURIComponent(kind.toLowerCase())}/${lat.toFixed(3)}/${lon.toFixed(3)}`);
+  const key = new Request(`https://cache.mapinabox/near/v2/${encodeURIComponent(kind.toLowerCase())}/${lat.toFixed(3)}/${lon.toFixed(3)}/${radii.join('-')}`);
   const hit = await cache.match(key);
   if (hit) return hit;
 
   // 3 km (about a suburb and those around it); 6 km when that finds fewer than 3.
   let results = [];
-  for (const radius of [3000, 6000]) {
+  for (const radius of radii) {
     const els = await overpass(query(kind, lat, lon, radius));
     if (els === null) return json({ error: 'The map data service is busy. Try again in a moment.' }, 502);
     const seen = new Set();
@@ -145,7 +149,7 @@ export async function placesNear(url, ctx) {
       // A place drawn as both a point and a building is one place.
       .filter((p) => { const k = `${p.name.toLowerCase()}|${Math.round(p.lat * 2000)}|${Math.round(p.lon * 2000)}`; return !seen.has(k) && seen.add(k); })
       .sort((a, b) => a.dist - b.dist)
-      .slice(0, 40);
+      .slice(0, 60);
     if (results.length >= 3) break;
   }
   const out = json({ results }, 200, results.length ? 24 * 3600 : 0);
