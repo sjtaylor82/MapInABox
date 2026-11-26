@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Phone numbers stay plain text (an iPhone makes them tappable): calling is Expert's Call link, not in Starter. -->
+  <meta name="format-detection" content="telephone=no">
   <title>Map in a Box Web</title>
   <meta name="apple-mobile-web-app-title" content="Map in a Box">
   <link rel="manifest" href="manifest.webmanifest">
@@ -278,7 +280,7 @@
       <h3 id="place-details-title" tabindex="-1">Details</h3>
       <p id="place-details-text"></p>
       <p class="place-links">
-        <a id="place-call" hidden>Call</a>
+        <a id="place-call" hidden data-expert>Call</a>
         <a id="place-web" target="_blank" rel="noopener" hidden>Website</a>
       </p>
     </div>
@@ -289,7 +291,7 @@
     <button type="button" class="back" data-close>Back</button>
     <h2 id="jump-title">Jump to place</h2>
     <p id="jump-prompt"></p>
-    <label for="jump-input">Place, country or coordinates, or what and where ("pizza in Cleveland")</label>
+    <label for="jump-input">Place, country or coordinates</label>
     <input id="jump-input" type="text" autocomplete="off" spellcheck="false">
     <div id="jump-pick" hidden>
       <label for="jump-results" class="picker-label">Result</label>
@@ -300,7 +302,7 @@
       <p id="jump-details-text"></p>
       <button type="button" id="jump-go">Jump to here</button>
       <p class="place-links">
-        <a id="jump-call" hidden>Call</a>
+        <a id="jump-call" hidden data-expert>Call</a>
         <a id="jump-web" target="_blank" rel="noopener" hidden>Website</a>
       </p>
       <button type="button" id="jump-menu" hidden data-expert>Menu</button>
