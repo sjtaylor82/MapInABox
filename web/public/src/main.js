@@ -18,6 +18,7 @@ import { makePicker } from './picker.js';
 import { postcodeAt } from './postcode.js';
 import { showMenu, menuBack } from './menu.js';
 import { checkVenue } from './venues.js';
+import { openStatus, localNow } from './openhours.js';
 import { onSlowClick, working } from './busy.js';
 import { describeLocation } from './placeinfo.js';
 import { startMonitor, stopMonitor, monitorActive, setMonitorLevel, monitorStatus } from './gpsmonitor.js';
@@ -1577,6 +1578,11 @@ async function jumpKindIn({ kind, where, metres }) {
   } catch {
     return false;
   }
+  // Open or closed now, where OpenStreetMap has its hours: the time there, from its time zone.
+  const tz = list.some((p) => p.hours)
+    ? await Promise.race([online.timezoneInfo(area.lat, area.lon).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))])
+    : null;
+  const now = localNow(tz && tz.zone);
   if (!list.length) {
     // Found nothing with a distance or "here": say so (those words aren't a place's name).
     if (metres || here) {
@@ -1586,7 +1592,7 @@ async function jumpKindIn({ kind, where, metres }) {
     return false;
   }
   const results = list.map((p) => ({
-    label: [p.name, p.kind, [p.number, p.street].filter(Boolean).join(' '),
+    label: [p.name, p.kind, (openStatus(p.hours, now.day, now.minutes) || {}).text, [p.number, p.street].filter(Boolean).join(' '),
       `${formatDistance(p.dist)} from ${area.name}`].filter(Boolean).join(', '),
     lat: p.lat, lon: p.lon, food: p.food, website: p.website,
   }));

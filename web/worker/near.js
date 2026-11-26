@@ -4,7 +4,7 @@
 //
 //   GET /api/near?q=&lat=&lon=[&r=]   Places within 3 km (6 km if under 3), or
 //       within r metres when given (100 to 10,000), nearest first:
-//       { results: [{ name, lat, lon, kind, street, number, website, food, dist }] }
+//       { results: [{ name, lat, lon, kind, street, number, website, hours, food, dist }] }
 //
 // From OpenStreetMap (Overpass), so it costs nothing and is in Starter too.
 // "chinese" finds restaurants whose cuisine is Chinese, though few have the word
@@ -124,7 +124,7 @@ export async function placesNear(url, ctx) {
   const asked = Number(url.searchParams.get('r'));
   const radii = Number.isFinite(asked) && asked > 0 ? [Math.round(Math.min(10000, Math.max(100, asked)))] : [3000, 6000];
   const cache = caches.default;
-  const key = new Request(`https://cache.mapinabox/near/v2/${encodeURIComponent(kind.toLowerCase())}/${lat.toFixed(3)}/${lon.toFixed(3)}/${radii.join('-')}`);
+  const key = new Request(`https://cache.mapinabox/near/v3/${encodeURIComponent(kind.toLowerCase())}/${lat.toFixed(3)}/${lon.toFixed(3)}/${radii.join('-')}`);
   const hit = await cache.match(key);
   if (hit) return hit;
 
@@ -142,6 +142,7 @@ export async function placesNear(url, ctx) {
         name: t.name, lat: la, lon: lo, kind: kindOf(t),
         street: t['addr:street'] || '', number: t['addr:housenumber'] || '',
         website: t.website || t['contact:website'] || '',
+        hours: t.opening_hours || '',
         food: new RegExp(`^(${FOOD_AMENITY})$`).test(t.amenity || '') || /bakery|deli|confectionery/.test(t.shop || ''),
         dist: Math.round(distM(lat, lon, la, lo)),
       };
